@@ -17,11 +17,14 @@
     <select id="engine">
       <option value="ollama">Ollama (local, không cần API key)</option>
       <option value="claude">Claude API (cần API key)</option>
+      <option value="gemini">Gemini (free, cloud)</option>
     </select>
-    <label>Anthropic API key</label>
+    <label>API key (cho Claude / Gemini — bỏ trống nếu dùng Ollama)</label>
     <input id="apiKey" type="password" placeholder="sk-ant-… (để trống nếu không đổi)" />
     <label>Ollama model</label>
     <input id="ollamaModel" type="text" placeholder="qwen2.5:7b" />
+    <label>Gemini model</label>
+    <input id="geminiModel" type="text" placeholder="gemini-2.0-flash" />
     <label>Model</label>
     <select id="model">
       <option value="claude-haiku-4-5">Haiku 4.5 (nhanh, rẻ)</option>
