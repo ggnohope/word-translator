@@ -34,6 +34,8 @@ struct ConfigDto {
     model: String,
     theme: String,
     has_api_key: bool,
+    engine: String,
+    ollama_model: String,
 }
 
 #[tauri::command]
@@ -44,11 +46,17 @@ async fn get_config(state: tauri::State<'_, AppState>) -> Result<ConfigDto, Stri
         config::Theme::Dark => "dark",
         config::Theme::System => "system",
     };
+    let engine = match cfg.engine {
+        config::Engine::Claude => "claude",
+        config::Engine::Ollama => "ollama",
+    };
     Ok(ConfigDto {
         hotkey: cfg.hotkey,
         model: cfg.model,
         theme: theme.into(),
         has_api_key: config::get_api_key().ok().flatten().is_some(),
+        engine: engine.into(),
+        ollama_model: cfg.ollama_model,
     })
 }
 
@@ -58,6 +66,8 @@ async fn save_settings(
     model: String,
     theme: String,
     api_key: Option<String>,
+    engine: String,
+    ollama_model: String,
 ) -> Result<(), String> {
     let mut cfg = state.config.lock().await;
     cfg.model = model;
@@ -66,6 +76,11 @@ async fn save_settings(
         "system" => config::Theme::System,
         _ => config::Theme::Dark,
     };
+    cfg.engine = match engine.as_str() {
+        "claude" => config::Engine::Claude,
+        _ => config::Engine::Ollama,
+    };
+    cfg.ollama_model = ollama_model;
     cfg.save(&state.config_path).map_err(|e| e.to_string())?;
     if let Some(key) = api_key {
         if !key.trim().is_empty() {
@@ -91,13 +106,25 @@ async fn handle_hotkey(app: tauri::AppHandle) {
     let state = app.state::<AppState>();
     let cfg = state.config.lock().await.clone();
 
-    let api_key = match config::get_api_key() {
-        Ok(Some(k)) => k,
-        _ => {
-            let _ = app.emit_to("popup", "translation-error", TranslateError::NoApiKey);
-            return;
-        }
-    };
+    let (provider, active_model): (Box<dyn claude::TranslationProvider>, String) =
+        if cfg.engine == config::Engine::Claude {
+            let api_key = match config::get_api_key() {
+                Ok(Some(k)) => k,
+                _ => {
+                    let _ = app.emit_to("popup", "translation-error", TranslateError::NoApiKey);
+                    return;
+                }
+            };
+            (
+                Box::new(ClaudeClient::new(api_key, cfg.model.clone())),
+                cfg.model.clone(),
+            )
+        } else {
+            (
+                Box::new(ollama::OllamaProvider::new(cfg.ollama_model.clone())),
+                cfg.ollama_model.clone(),
+            )
+        };
 
     let selection = tokio::task::spawn_blocking(selection::capture_selection)
         .await
@@ -117,13 +144,11 @@ async fn handle_hotkey(app: tauri::AppHandle) {
     // drive it with a current-thread runtime, keeping the non-`Sync` value pinned
     // to that thread. We must not change the tested `translator`/`cache` modules.
     let cache_path = state.cache_path.clone();
-    let model = cfg.model.clone();
     let outcome: Result<TranslationResult, TranslateError> =
         tokio::task::spawn_blocking(move || {
             let cache = Cache::open(&cache_path)
                 .map_err(|e| TranslateError::Network(e.to_string()))?;
-            let provider = ClaudeClient::new(api_key, model.clone());
-            let translator = Translator::new(cache, provider, model);
+            let translator = Translator::new(cache, provider, active_model);
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
