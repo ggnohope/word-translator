@@ -1,0 +1,37 @@
+:root {
+  --bg: #26263a;
+  --bg-section: #2c2c44;
+  --border: #383850;
+  --fg: #eeeeee;
+  --muted: #8a8aa0;
+  --accent: #8ab4f8;
+  --pos: #c3a6ff;
+  --vi: #7fd88f;
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--fg); background: transparent; }
+
+#card {
+  background: var(--bg);
+  border-radius: 10px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  max-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.head { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.head .primary { font-size: 18px; font-weight: 700; }
+.head .sub { font-size: 14px; color: var(--accent); margin-top: 2px; }
+.section { padding: 10px 14px; }
+.section + .section { border-top: 1px solid var(--border); }
+.label { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.5px; margin-bottom: 6px; }
+.scroll { overflow-y: auto; }
+.sense { font-size: 13px; margin-bottom: 5px; }
+.sense .pos { color: var(--pos); font-weight: 700; margin-right: 4px; }
+.example { font-size: 12px; color: #cccccc; margin-bottom: 8px; }
+.example .vi { color: var(--vi); display: block; }
+.example .ctx { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+.state { padding: 24px 14px; text-align: center; color: var(--muted); font-size: 13px; }
+.error { color: #ff8a8a; }

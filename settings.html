@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>Settings</title>
+    <style>
+      body { background: var(--bg); padding: 16px; }
+      label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; }
+      input, select { width: 100%; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-section); color: var(--fg); }
+      button { margin-top: 16px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--accent); color: #1a1a2a; font-weight: 600; cursor: pointer; }
+      .status { font-size: 12px; color: var(--vi); margin-top: 10px; min-height: 16px; }
+    </style>
+  </head>
+  <body>
+    <label>Anthropic API key</label>
+    <input id="apiKey" type="password" placeholder="sk-ant-… (để trống nếu không đổi)" />
+    <label>Model</label>
+    <select id="model">
+      <option value="claude-haiku-4-5">Haiku 4.5 (nhanh, rẻ)</option>
+      <option value="claude-sonnet-4-6">Sonnet 4.6 (cân bằng)</option>
+      <option value="claude-opus-4-8">Opus 4.8 (chất lượng cao)</option>
+    </select>
+    <label>Theme</label>
+    <select id="theme">
+      <option value="dark">Dark</option>
+      <option value="light">Light</option>
+      <option value="system">System</option>
+    </select>
+    <button id="save">Lưu</button>
+    <div id="status" class="status"></div>
+    <script type="module" src="/src/settings.ts"></script>
+  </body>
+</html>
