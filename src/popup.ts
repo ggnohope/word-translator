@@ -8,7 +8,7 @@ type TranslationResult = {
   senses: Sense[];
   examples: Example[];
 };
-type TranslateError = { kind: string; message?: string };
+type TranslateError = { kind: string; message?: string | { status: number; message: string } };
 
 const content = document.getElementById("content") as HTMLDivElement;
 
@@ -30,7 +30,16 @@ function renderError(err: TranslateError) {
     EmptySelection: "Chưa chọn text nào.",
     Refusal: "Yêu cầu bị từ chối.",
   };
-  content.textContent = map[err.kind] ?? `Lỗi: ${err.message ?? err.kind}`;
+  if (map[err.kind]) {
+    content.textContent = map[err.kind];
+    return;
+  }
+  if (err.kind === "Api" && err.message && typeof err.message === "object") {
+    content.textContent = `Lỗi API (${err.message.status}): ${err.message.message}`;
+    return;
+  }
+  const detail = typeof err.message === "string" ? err.message : err.kind;
+  content.textContent = `Lỗi: ${detail}`;
 }
 
 function renderResult(r: TranslationResult) {

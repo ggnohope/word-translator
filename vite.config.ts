@@ -12,7 +12,6 @@ export default defineConfig(async () => ({
     target: "esnext",
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
         popup: resolve(__dirname, "popup.html"),
         settings: resolve(__dirname, "settings.html"),
       },
