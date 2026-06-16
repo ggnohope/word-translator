@@ -49,6 +49,7 @@ async fn get_config(state: tauri::State<'_, AppState>) -> Result<ConfigDto, Stri
     let engine = match cfg.engine {
         config::Engine::Claude => "claude",
         config::Engine::Ollama => "ollama",
+        config::Engine::Gemini => "gemini",
     };
     Ok(ConfigDto {
         hotkey: cfg.hotkey,
