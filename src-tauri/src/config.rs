@@ -14,10 +14,29 @@ pub enum Theme {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Engine {
+    Claude,
+    Ollama,
+}
+
+fn default_engine() -> Engine {
+    Engine::Ollama
+}
+
+fn default_ollama_model() -> String {
+    "qwen2.5:7b".into()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub hotkey: String,
     pub model: String,
     pub theme: Theme,
+    #[serde(default = "default_engine")]
+    pub engine: Engine,
+    #[serde(default = "default_ollama_model")]
+    pub ollama_model: String,
 }
 
 impl Default for Config {
@@ -26,6 +45,8 @@ impl Default for Config {
             hotkey: "Alt+D".into(),
             model: "claude-haiku-4-5".into(),
             theme: Theme::Dark,
+            engine: Engine::Ollama,
+            ollama_model: "qwen2.5:7b".into(),
         }
     }
 }
@@ -73,6 +94,31 @@ mod tests {
         assert_eq!(c.hotkey, "Alt+D");
         assert_eq!(c.model, "claude-haiku-4-5");
         assert_eq!(c.theme, Theme::Dark);
+    }
+
+    #[test]
+    fn default_engine_is_ollama() {
+        let c = Config::default();
+        assert_eq!(c.engine, Engine::Ollama);
+        assert_eq!(c.ollama_model, "qwen2.5:7b");
+    }
+
+    #[test]
+    fn old_config_without_engine_fields_loads_with_defaults() {
+        // Simulate a config.json written before the engine fields existed.
+        let dir = std::env::temp_dir().join("wt-test-config-legacy");
+        let path = dir.join("config.json");
+        let _ = std::fs::create_dir_all(&dir);
+        std::fs::write(
+            &path,
+            r#"{"hotkey":"Alt+D","model":"claude-haiku-4-5","theme":"dark"}"#,
+        )
+        .unwrap();
+        let loaded = Config::load(&path);
+        assert_eq!(loaded.engine, Engine::Ollama); // from serde default
+        assert_eq!(loaded.ollama_model, "qwen2.5:7b"); // from serde default
+        assert_eq!(loaded.hotkey, "Alt+D");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
