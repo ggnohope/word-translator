@@ -4,6 +4,7 @@ mod config;
 mod detect;
 mod error;
 mod models;
+mod selection;
 mod translator;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
