@@ -3,6 +3,7 @@ mod claude;
 mod detect;
 mod error;
 mod models;
+mod translator;
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
