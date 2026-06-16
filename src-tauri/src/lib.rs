@@ -1,5 +1,6 @@
 mod cache;
 mod claude;
+mod config;
 mod detect;
 mod error;
 mod models;
