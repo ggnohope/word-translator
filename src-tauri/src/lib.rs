@@ -37,6 +37,7 @@ struct ConfigDto {
     has_api_key: bool,
     engine: String,
     ollama_model: String,
+    gemini_model: String,
 }
 
 #[tauri::command]
@@ -52,13 +53,19 @@ async fn get_config(state: tauri::State<'_, AppState>) -> Result<ConfigDto, Stri
         config::Engine::Ollama => "ollama",
         config::Engine::Gemini => "gemini",
     };
+    let has_api_key = match cfg.engine {
+        config::Engine::Claude => config::get_api_key().ok().flatten().is_some(),
+        config::Engine::Gemini => config::get_gemini_api_key().ok().flatten().is_some(),
+        config::Engine::Ollama => false,
+    };
     Ok(ConfigDto {
         hotkey: cfg.hotkey,
         model: cfg.model,
         theme: theme.into(),
-        has_api_key: config::get_api_key().ok().flatten().is_some(),
+        has_api_key,
         engine: engine.into(),
         ollama_model: cfg.ollama_model,
+        gemini_model: cfg.gemini_model,
     })
 }
 
@@ -70,6 +77,7 @@ async fn save_settings(
     api_key: Option<String>,
     engine: String,
     ollama_model: String,
+    gemini_model: String,
 ) -> Result<(), String> {
     let mut cfg = state.config.lock().await;
     cfg.model = model;
@@ -80,13 +88,20 @@ async fn save_settings(
     };
     cfg.engine = match engine.as_str() {
         "claude" => config::Engine::Claude,
+        "gemini" => config::Engine::Gemini,
         _ => config::Engine::Ollama,
     };
     cfg.ollama_model = ollama_model;
+    cfg.gemini_model = gemini_model;
     cfg.save(&state.config_path).map_err(|e| e.to_string())?;
     if let Some(key) = api_key {
-        if !key.trim().is_empty() {
-            config::set_api_key(key.trim())?;
+        let key = key.trim();
+        if !key.is_empty() {
+            match cfg.engine {
+                config::Engine::Claude => config::set_api_key(key)?,
+                config::Engine::Gemini => config::set_gemini_api_key(key)?,
+                config::Engine::Ollama => {} // no key needed
+            }
         }
     }
     Ok(())
@@ -109,23 +124,39 @@ async fn handle_hotkey(app: tauri::AppHandle) {
     let cfg = state.config.lock().await.clone();
 
     let (provider, active_model): (Box<dyn claude::TranslationProvider>, String) =
-        if cfg.engine == config::Engine::Claude {
-            let api_key = match config::get_api_key() {
-                Ok(Some(k)) => k,
-                _ => {
-                    let _ = app.emit_to("popup", "translation-error", TranslateError::NoApiKey);
-                    return;
-                }
-            };
-            (
-                Box::new(ClaudeClient::new(api_key, cfg.model.clone())),
-                cfg.model.clone(),
-            )
-        } else {
-            (
+        match cfg.engine {
+            config::Engine::Claude => {
+                let api_key = match config::get_api_key() {
+                    Ok(Some(k)) => k,
+                    _ => {
+                        let _ =
+                            app.emit_to("popup", "translation-error", TranslateError::NoApiKey);
+                        return;
+                    }
+                };
+                (
+                    Box::new(ClaudeClient::new(api_key, cfg.model.clone())),
+                    cfg.model.clone(),
+                )
+            }
+            config::Engine::Gemini => {
+                let api_key = match config::get_gemini_api_key() {
+                    Ok(Some(k)) => k,
+                    _ => {
+                        let _ =
+                            app.emit_to("popup", "translation-error", TranslateError::NoApiKey);
+                        return;
+                    }
+                };
+                (
+                    Box::new(gemini::GeminiProvider::new(api_key, cfg.gemini_model.clone())),
+                    cfg.gemini_model.clone(),
+                )
+            }
+            config::Engine::Ollama => (
                 Box::new(ollama::OllamaProvider::new(cfg.ollama_model.clone())),
                 cfg.ollama_model.clone(),
-            )
+            ),
         };
 
     // enigo's macOS keystroke synthesis calls HIToolbox/TSM APIs (keycode lookup
