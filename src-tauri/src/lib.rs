@@ -4,6 +4,7 @@ mod config;
 mod detect;
 mod error;
 mod models;
+mod ollama;
 mod selection;
 mod translator;
 

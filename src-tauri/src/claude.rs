@@ -12,7 +12,14 @@ pub trait TranslationProvider: Send + Sync {
     async fn translate(&self, text: &str, mode: Mode) -> Result<TranslationResult, TranslateError>;
 }
 
-fn system_prompt(mode: Mode) -> &'static str {
+#[async_trait]
+impl TranslationProvider for Box<dyn TranslationProvider> {
+    async fn translate(&self, text: &str, mode: Mode) -> Result<TranslationResult, TranslateError> {
+        (**self).translate(text, mode).await
+    }
+}
+
+pub(crate) fn system_prompt(mode: Mode) -> &'static str {
     match mode {
         Mode::Word => "You are an English→Vietnamese dictionary. The user selected a short English \
 word or phrase. Return its most natural Vietnamese translation, all distinct senses (each with a \
@@ -27,7 +34,7 @@ sentences. Always answer in the required JSON schema, with correct Vietnamese di
     }
 }
 
-fn output_schema() -> Value {
+pub(crate) fn output_schema() -> Value {
     json!({
         "type": "object",
         "additionalProperties": false,
