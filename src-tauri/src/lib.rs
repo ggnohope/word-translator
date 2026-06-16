@@ -126,13 +126,38 @@ async fn handle_hotkey(app: tauri::AppHandle) {
             )
         };
 
-    let selection = tokio::task::spawn_blocking(selection::capture_selection)
-        .await
-        .unwrap_or_else(|e| Err(e.to_string()));
-    let selection = match selection {
-        Ok(s) => s,
-        Err(e) => {
+    // enigo's macOS keystroke synthesis calls HIToolbox/TSM APIs (keycode lookup
+    // for the current keyboard layout) that ASSERT they run on the main thread —
+    // calling them from a background thread aborts the process with SIGTRAP via
+    // `dispatch_assert_queue`. So run the whole clipboard + ⌘C capture on the main
+    // thread. `capture_selection` sleeps ~120ms internally; that briefly blocks the
+    // UI thread, which is acceptable for a one-shot lookup.
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if app
+        .run_on_main_thread(move || {
+            let _ = tx.send(selection::capture_selection());
+        })
+        .is_err()
+    {
+        let _ = app.emit_to(
+            "popup",
+            "translation-error",
+            TranslateError::Network("could not dispatch to the main thread".into()),
+        );
+        return;
+    }
+    let selection = match rx.await {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => {
             let _ = app.emit_to("popup", "translation-error", TranslateError::Network(e));
+            return;
+        }
+        Err(_) => {
+            let _ = app.emit_to(
+                "popup",
+                "translation-error",
+                TranslateError::Network("selection capture was cancelled".into()),
+            );
             return;
         }
     };
