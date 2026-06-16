@@ -13,11 +13,30 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "word-translator",
-        "width": 800,
-        "height": 600
+        "label": "popup",
+        "url": "popup.html",
+        "title": "Translation",
+        "width": 360,
+        "height": 420,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "visible": false,
+        "skipTaskbar": true,
+        "focus": false
+      },
+      {
+        "label": "settings",
+        "url": "settings.html",
+        "title": "Word Translator — Settings",
+        "width": 420,
+        "height": 360,
+        "resizable": false,
+        "visible": false
       }
     ],
+    "macOSPrivateApi": true,
     "security": {
       "csp": null
     }
