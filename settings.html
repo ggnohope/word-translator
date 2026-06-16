@@ -13,8 +13,15 @@
     </style>
   </head>
   <body>
+    <label>Engine</label>
+    <select id="engine">
+      <option value="ollama">Ollama (local, không cần API key)</option>
+      <option value="claude">Claude API (cần API key)</option>
+    </select>
     <label>Anthropic API key</label>
     <input id="apiKey" type="password" placeholder="sk-ant-… (để trống nếu không đổi)" />
+    <label>Ollama model</label>
+    <input id="ollamaModel" type="text" placeholder="qwen2.5:7b" />
     <label>Model</label>
     <select id="model">
       <option value="claude-haiku-4-5">Haiku 4.5 (nhanh, rẻ)</option>
