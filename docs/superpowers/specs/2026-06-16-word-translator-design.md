@@ -4,84 +4,85 @@
 **Status:** Approved (brainstorming complete)
 **Platform:** macOS
 
-## Mục tiêu (Goal)
+## Goal
 
-Một app desktop chạy trên macOS: khi người dùng bôi đen một từ hoặc một câu tiếng Anh ở
-bất kỳ ứng dụng nào và nhấn global hotkey, một popup hiện ra tại vị trí con trỏ, dịch sang
-tiếng Việt kèm các nghĩa khác nhau và ví dụ trong nhiều ngữ cảnh.
+A desktop app running on macOS: when the user selects an English word or sentence in any
+application and presses a global hotkey, a popup appears at the cursor position, translating it
+into Vietnamese along with the different senses and examples across multiple contexts.
 
-## Quyết định đã chốt (Decisions)
+## Decisions
 
-| Vấn đề | Lựa chọn |
+| Question | Choice |
 |--------|----------|
-| Trigger | Global hotkey (mặc định `⌥+D`), hoạt động ở mọi app |
-| Translation engine | Claude API (LLM), có cache local |
-| Nội dung popup | Bản dịch chính + nhiều nghĩa/sắc thái + ví dụ đa ngữ cảnh |
-| Layout | Layout A — thẻ dọc cuộn được, dark mode (có tùy chọn theo system theme) |
+| Trigger | Global hotkey (default `⌥+D`), works in every app |
+| Translation engine | Claude API (LLM), with a local cache |
+| Popup content | Primary translation + multiple senses/nuances + multi-context examples |
+| Layout | Layout A — a scrollable vertical card, dark mode (with an option to follow the system theme) |
 | Tech stack | Tauri (Rust backend + web UI) |
-| Word vs sentence | Tự động phân biệt theo độ dài selection |
+| Word vs sentence | Auto-detected from the selection length |
 
-> Bỏ khỏi scope v1 (YAGNI): phiên âm IPA, text-to-speech, đồng bộ cloud, đa nền tảng
-> (Windows/Linux). Có thể thêm sau.
+> Out of scope for v1 (YAGNI): IPA transcription, text-to-speech, cloud sync, cross-platform
+> (Windows/Linux). May be added later.
 
-## 1. Kiến trúc (Architecture)
+## 1. Architecture
 
-App Tauri chạy nền dưới dạng **menu bar app** (ẩn khỏi Dock), gồm 3 phần:
+The Tauri app runs in the background as a **menu bar app** (hidden from the Dock), with 3 parts:
 
-- **Rust backend (core)** — đăng ký global hotkey, capture selection, gọi Claude API,
-  quản lý cache (SQLite) và config.
-- **Web frontend (popup)** — cửa sổ borderless, always-on-top, transparent; render kết quả
-  theo Layout A; tự đóng khi click ra ngoài hoặc nhấn `Esc`.
-- **Menu bar icon** — mở Settings (hotkey, API key, model, theme), bật/tắt, thoát.
+- **Rust backend (core)** — registers the global hotkey, captures the selection, calls the Claude
+  API, and manages the cache (SQLite) and config.
+- **Web frontend (popup)** — a borderless, always-on-top, transparent window; renders the result
+  using Layout A; closes itself when clicked outside or when `Esc` is pressed.
+- **Menu bar icon** — opens Settings (hotkey, API key, model, theme), toggles on/off, quits.
 
-Mỗi unit có một trách nhiệm rõ ràng và giao tiếp qua interface định nghĩa sẵn:
-- `selection_capture` — đọc text đang bôi đen, trả về `String`.
-- `translator` — nhận `(text, mode)`, trả về `TranslationResult` (qua cache hoặc Claude).
-- `cache` — get/put theo cache key.
-- `claude_client` — gọi API, parse structured output (có thể mock khi test).
-- popup frontend — nhận `TranslationResult` và render.
+Each unit has a single clear responsibility and communicates through a predefined interface:
+- `selection_capture` — reads the currently selected text, returns a `String`.
+- `translator` — takes `(text, mode)`, returns a `TranslationResult` (via cache or Claude).
+- `cache` — get/put by cache key.
+- `claude_client` — calls the API, parses structured output (can be mocked in tests).
+- popup frontend — receives a `TranslationResult` and renders it.
 
-## 2. Luồng dữ liệu (Data flow)
+## 2. Data flow
 
 ```
-Bôi đen text → nhấn hotkey (⌥+D)
-  → Rust: lưu clipboard hiện tại → gửi Cmd+C → đọc clipboard mới → KHÔI PHỤC clipboard cũ
-  → Phát hiện mode: 1–3 từ = "word mode"; dài hơn = "sentence mode"
-  → Check cache (SQLite). Hit → render ngay. Miss → gọi Claude API
-  → Claude trả JSON có cấu trúc → lưu cache → render popup tại vị trí con trỏ
+Select text → press hotkey (⌥+D)
+  → Rust: save the current clipboard → send Cmd+C → read the new clipboard → RESTORE the old clipboard
+  → Detect mode: 1–3 words = "word mode"; longer = "sentence mode"
+  → Check cache (SQLite). Hit → render immediately. Miss → call the Claude API
+  → Claude returns structured JSON → save to cache → render the popup at the cursor position
 ```
 
-**Lưu ý kỹ thuật:** Đọc selection xuyên app trên macOS dùng cách **giả lập Cmd+C** rồi đọc
-clipboard (đáng tin cậy hơn Accessibility API cho text selection). Bắt buộc khôi phục
-clipboard gốc của user sau khi đọc. App cần quyền **Accessibility** để gửi keystroke — có
-onboarding hướng dẫn cấp quyền lần đầu.
+**Technical note:** Reading the selection across apps on macOS uses the **simulated Cmd+C**
+approach and then reads the clipboard (more reliable than the Accessibility API for text
+selection). The user's original clipboard must be restored after reading. The app needs the
+**Accessibility** permission to send keystrokes — there is onboarding to guide granting the
+permission on first run.
 
-## 3. Tích hợp Claude API
+## 3. Claude API integration
 
-- **Model mặc định:** `claude-haiku-4-5` (nhanh, rẻ, phù hợp text ngắn, mục tiêu < 2s).
-  Cho đổi sang Sonnet/Opus trong Settings.
-- **Structured output** qua tool use / JSON schema, đảm bảo đúng cấu trúc:
+- **Default model:** `claude-haiku-4-5` (fast, cheap, suited to short text, target < 2s). Allow
+  switching to Sonnet/Opus in Settings.
+- **Structured output** via tool use / JSON schema, guaranteeing the correct structure:
 
 ```json
 {
   "mode": "word | sentence",
-  "primary": "bản dịch chính (sát ngữ cảnh)",
+  "primary": "primary translation (context-appropriate)",
   "senses": [
-    { "pos": "n.", "vi": "địa chỉ", "note": "nơi cư trú / email" }
+    { "pos": "n.", "vi": "địa chỉ", "note": "residence / email" }
   ],
   "examples": [
-    { "en": "We must address this issue.", "vi": "Ta phải giải quyết vấn đề này.", "context": "công việc" }
+    { "en": "We must address this issue.", "vi": "Ta phải giải quyết vấn đề này.", "context": "work" }
   ]
 }
 ```
 
-- **Streaming** bật để popup hiện kết quả dần, giảm cảm giác chờ.
-- **Hai system prompt riêng:** word-mode (ưu tiên senses + examples) và sentence-mode
-  (ưu tiên dịch nguyên văn tự nhiên + highlight vài cụm khó kèm nghĩa).
+- **Streaming** enabled so the popup reveals the result progressively, reducing the sense of waiting.
+- **Two separate system prompts:** word-mode (prioritizes senses + examples) and sentence-mode
+  (prioritizes a natural verbatim translation + highlights a few hard phrases with their meanings).
 
-## 4. Cache local (SQLite)
+## 4. Local cache (SQLite)
 
-Bảng:
+Table:
 
 ```sql
 translations(
@@ -94,37 +95,39 @@ translations(
 )
 ```
 
-- Cache hit → trả tức thì, 0 token; tăng `hit_count`.
-- Cache miss → gọi API, lưu kết quả.
-- Là nền tảng cho tính năng tương lai: ôn lại từ đã tra, thống kê từ tra nhiều lần.
+- Cache hit → returned instantly, 0 tokens; increments `hit_count`.
+- Cache miss → call the API, store the result.
+- This is the foundation for future features: reviewing looked-up words, statistics on
+  frequently-looked-up words.
 
-## 5. Cấu hình & bảo mật (Config & security)
+## 5. Config & security
 
-- **API key** lưu trong **macOS Keychain** (không lưu plaintext).
-- Config khác (hotkey, model, theme `light|dark|system`) lưu file JSON trong app data dir.
-- **Settings window** tối giản: nhập API key, đổi hotkey, chọn model, chọn theme.
+- **API key** stored in the **macOS Keychain** (not stored in plaintext).
+- Other config (hotkey, model, theme `light|dark|system`) stored in a JSON file in the app data dir.
+- A minimal **Settings window**: enter the API key, change the hotkey, choose the model, choose the theme.
 
-## 6. Xử lý lỗi (Error handling)
+## 6. Error handling
 
-| Tình huống | Hành vi |
+| Situation | Behavior |
 |------------|---------|
-| Chưa có API key | Popup nhắc mở Settings |
-| Mất mạng / API lỗi | Thông báo lỗi gọn + nút "Thử lại", không crash |
-| Clipboard rỗng (không chọn gì) | Popup nhỏ "Chưa chọn text nào" |
-| Chưa cấp quyền Accessibility | Onboarding hướng dẫn mở System Settings |
-| Rate limit / timeout | Thông báo rõ; clipboard gốc của user luôn được giữ nguyên |
+| No API key yet | Popup prompts to open Settings |
+| No network / API error | A concise error message + a "Retry" button, no crash |
+| Empty clipboard (nothing selected) | A small popup "Chưa chọn text nào" ("No text selected") |
+| Accessibility not granted yet | Onboarding guides opening System Settings |
+| Rate limit / timeout | A clear message; the user's original clipboard is always kept intact |
 
 ## 7. Testing
 
-- **Rust unit tests:** logic phát hiện word/sentence, tạo cache key, parse JSON response,
-  khôi phục clipboard.
-- **Mock Claude client:** test luồng cache hit/miss và error handling, không tốn token thật.
-- **Frontend tests:** render popup với các response mẫu (nhiều nghĩa, 1 nghĩa, câu dài, lỗi).
-- **Manual smoke test:** checklist thử hotkey + popup trên browser, Notes, PDF reader.
+- **Rust unit tests:** word/sentence detection logic, cache-key creation, JSON response parsing,
+  clipboard restoration.
+- **Mock Claude client:** test the cache hit/miss flow and error handling, without spending real tokens.
+- **Frontend tests:** render the popup with sample responses (multiple senses, single sense, long
+  sentence, error).
+- **Manual smoke test:** a checklist trying the hotkey + popup on a browser, Notes, and a PDF reader.
 
-## Mở rộng tương lai (Out of scope, ghi nhận)
+## Future extensions (out of scope, noted)
 
-- Phiên âm IPA + phát âm (TTS).
-- Lịch sử / ôn tập từ vựng dựa trên cache.
-- Hỗ trợ Windows/Linux (Tauri vốn cross-platform).
-- Dịch ngược Việt → Anh.
+- IPA transcription + pronunciation (TTS).
+- History / vocabulary review based on the cache.
+- Windows/Linux support (Tauri is cross-platform by nature).
+- Reverse translation Vietnamese → English.
